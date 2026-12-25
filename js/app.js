@@ -1,7 +1,7 @@
 /* 화면 — 계산은 Sim, 숫자·설명은 DATA */
 (function () {
   'use strict';
-  const APP_VERSION = '0.1.0';
+  const APP_VERSION = '0.1.1';
   const D = window.DATA, S = window.Sim;
   const A = {}; D.ASSETS.forEach((a) => { A[a.k] = a; });
   const GCOL = { keep: '#3d5a80', income: '#2ec4b6', grow: '#8e5bd6', real: '#d99a00' };
