@@ -1,0 +1,17 @@
+{
+  "name": "10억 플랜",
+  "short_name": "10억 플랜",
+  "description": "10억 원을 예금·채권·배당·주식·부동산·금·코인에 나눴을 때를 2026년 12월 숫자와 2001~2026년 실제 기록으로 비교하는 공부용 계산기",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14213d",
+  "theme_color": "#14213d",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>10억 플랜</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icons/icon-192.png" width="30" height="30" alt=""><b>10억 플랜</b> <span class="ver" id="ver"></span></div>
+  <p class="notice">10억 원이 생겼다면? 예금·채권·배당·주식·부동산·금·코인을 <b>2026년 12월 숫자</b>와 <b>2001~2026년 실제 기록</b>으로 비교해 보는 <b>공부용</b> 계산기입니다. 매수 추천이 아닙니다.</p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-tab="plan">🧭 플랜</button>
+  <button class="tab" data-tab="cmp">⚖️ 비교</button>
+  <button class="tab" data-tab="fut">📈 앞으로</button>
+  <button class="tab" data-tab="past">🕰️ 과거</button>
+  <button class="tab" data-tab="asset">🧱 자산</button>
+  <button class="tab" data-tab="tax">🧾 세금</button>
+  <button class="tab" data-tab="info">ℹ️ 설명</button>
+</nav>
+
+<main>
+  <!-- 🧭 플랜 -->
+  <section id="tab-plan">
+    <div class="card">
+      <div class="nowgrid" id="nowgrid"></div>
+      <p class="small muted" id="nowfoot"></p>
+    </div>
+    <div class="card">
+      <span class="lbl">바구니 고르기</span>
+      <div class="chips" id="planChips"></div>
+      <p class="pdesc" id="planDesc"></p>
+      <div class="row2">
+        <label class="fld">넣을 돈 <span class="muted">(억 원)</span><input id="total" type="number" min="0.1" step="0.5" value="10" inputmode="decimal"></label>
+        <label class="fld">한 달 생활비로 꺼내 쓸 돈 <span class="muted">(만 원, 오늘 돈)</span><input id="wd" type="number" min="0" step="50" value="0" inputmode="numeric"></label>
+      </div>
+    </div>
+
+    <div class="card" id="mixCard">
+      <h2>나눠 담기</h2>
+      <div class="stack" id="stack"></div>
+      <div id="mixRows"></div>
+      <div id="customBox" hidden>
+        <p class="small muted">숫자를 바꾸면 바로 다시 계산합니다. 합이 100이 아니어도 비율로 맞춰 계산합니다.</p>
+        <div id="sliders"></div>
+        <button class="btn" id="resetCustom" type="button">↺ 균형 바구니로 되돌리기</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>한눈에 보기</h2>
+      <div class="kpis" id="kpis"></div>
+      <div id="warns"></div>
+    </div>
+
+    <div class="card">
+      <h2>첫해 들어오는 돈 <span class="muted small">(지금 금리·배당률 그대로라면)</span></h2>
+      <div id="incomeBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>이렇게 나눠 넣는 순서 <span class="muted small">(흔히 쓰는 방법 · 공부용)</span></h2>
+      <ol class="steps" id="steps"></ol>
+    </div>
+  </section>
+
+  <!-- ⚖️ 비교 -->
+  <section id="tab-cmp" hidden>
+    <div class="card">
+      <h2>바구니 9개 나란히</h2>
+      <p class="small muted">과거 = 2001년 1월~2026년 12월 실제 기록(원화, 해마다 1월에 비중을 다시 맞춤, 세금 빼기 전). 앞으로 = 20년, 2,000번 섞어 본 가운데 값(오늘 돈 가치).</p>
+      <div class="scroll"><table class="cmp" id="cmpTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>해마다 수익률 <span class="muted small">(원화 · %)</span></h2>
+      <div class="scroll"><table class="cmp yr" id="yrTable"></table></div>
+      <p class="small muted">빨강 = 오름, 파랑 = 내림. 2026년은 12월 24일 무렵까지.</p>
+    </div>
+    <div class="card">
+      <h2>무엇을 보고 고르나</h2>
+      <ul class="easy" id="cmpNotes"></ul>
+    </div>
+  </section>
+
+  <!-- 📈 앞으로 -->
+  <section id="tab-fut" hidden>
+    <div class="card">
+      <span class="lbl">바구니</span>
+      <div class="chips" id="futPlans"></div>
+      <span class="lbl" style="margin-top:10px">보는 눈</span>
+      <div class="chips" id="views"></div>
+      <p class="small muted" id="viewDesc"></p>
+      <span class="lbl" style="margin-top:10px">기간</span>
+      <div class="chips" id="horizons"></div>
+      <div class="row2">
+        <label class="fld">한 달 꺼내 쓸 돈 <span class="muted">(만 원, 오늘 돈)</span><input id="wd2" type="number" min="0" step="50" value="0" inputmode="numeric"></label>
+        <label class="fld">세금·수수료로 해마다 빠지는 몫 <span class="muted">(%p)</span><input id="drag" type="number" min="0" max="3" step="0.1" value="0.5" inputmode="decimal"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="futTitle">앞으로</h2>
+      <div class="kpis" id="futKpis"></div>
+      <div id="futWarn"></div>
+      <div class="chart" id="fan"></div>
+      <p class="small muted">진한 띠 = 4번 중 2번 들어가는 폭(25~75%), 옅은 띠 = 10번 중 8번(10~90%), 선 = 가운데 값. 모두 <b>오늘 돈 가치</b>(물가 뺀 값).</p>
+      <div class="scroll"><table class="cmp" id="futTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>이 계산을 읽는 법</h2>
+      <ul class="easy">
+        <li>2001~2026년의 실제 해(26개)를 무작위로 뽑아 이어 붙이기를 2,000번 합니다. 주식·채권·환율·물가가 <b>같은 해에 함께 움직인 모양</b>이 그대로 들어갑니다.</li>
+        <li>‘조심스럽게’는 흔들림은 그대로 두고 평균만 낮춥니다. 최근 코스피·금·비트코인이 크게 오른 시기를 그대로 믿지 않으려는 것입니다.</li>
+        <li>‘돈이 버틴 비율’은 꺼내 쓸 돈을 넣었을 때 기간 끝까지 0원이 안 된 경우의 비율입니다. 생활비는 해마다 물가만큼 늘려 꺼냅니다.</li>
+        <li>미래를 맞히는 숫자가 아닙니다. ‘이런 폭 안에서 움직일 수 있다’를 보는 도구입니다.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 🕰️ 과거 -->
+  <section id="tab-past" hidden>
+    <div class="card">
+      <span class="lbl">바구니</span>
+      <div class="chips" id="pastPlans"></div>
+      <span class="lbl" style="margin-top:10px">시작한 해</span>
+      <div class="chips" id="startYears"></div>
+    </div>
+    <div class="card">
+      <h2 id="pastTitle">과거</h2>
+      <div class="kpis" id="pastKpis"></div>
+      <div class="chart" id="pastChart"></div>
+      <p class="small muted">실선 = 고른 바구니, 점선 = 예금만. 원화·세금 빼기 전·달마다 값.</p>
+    </div>
+    <div class="card">
+      <h2>크게 흔들린 때</h2>
+      <div class="scroll"><table class="cmp" id="crisisTable"></table></div>
+      <p class="small muted">달 마지막 값 기준이라 한 달 안의 바닥은 더 깊었을 수 있습니다.</p>
+    </div>
+  </section>
+
+  <!-- 🧱 자산 -->
+  <section id="tab-asset" hidden>
+    <div class="card">
+      <p class="small">자산 14가지의 <b>지금 숫자(2026년 12월)</b>, <b>2001~2026년 실제 성적</b>, 세금·보호·현금화를 한 장씩 정리했습니다. 표시: <span class="ck ok">✔ 확인</span> <span class="ck diff">≈ 출처마다 조금 다름</span> <span class="ck need">? 확인 필요</span></p>
+    </div>
+    <div id="assetCards"></div>
+  </section>
+
+  <!-- 🧾 세금 -->
+  <section id="tab-tax" hidden>
+    <div class="card">
+      <h2>금융소득 세금 계산기 <span class="muted small">(대략)</span></h2>
+      <div class="row2">
+        <label class="fld">한 해 이자+배당 <span class="muted">(만 원)</span><input id="fin" type="number" min="0" step="100" value="3000" inputmode="numeric"></label>
+        <label class="fld">다른 종합소득 과세표준 <span class="muted">(만 원, 사업·근로 등)</span><input id="other" type="number" min="0" step="500" value="0" inputmode="numeric"></label>
+      </div>
+      <div class="chk"><input type="checkbox" id="split"><label for="split">부부가 반씩 나눠 가졌다면(각자 계산해 더함)</label></div>
+      <div id="taxOut"></div>
+      <p class="small muted">배당 가산(Gross-up)·배당세액공제·소득공제는 빼고 본 어림값입니다. 실제 신고는 세무사·홈택스로 확인하세요.</p>
+    </div>
+    <div class="card">
+      <h2>2026년 12월 현재 제도</h2>
+      <div id="rules"></div>
+    </div>
+    <div class="card">
+      <h2>10억이면 꼭 보는 세금 길목</h2>
+      <ul class="easy" id="taxTips"></ul>
+    </div>
+  </section>
+
+  <!-- ℹ️ 설명 -->
+  <section id="tab-info" hidden>
+    <div class="card">
+      <h2>이 앱은</h2>
+      <ul class="easy">
+        <li>‘10억이 생기면 어디에 얼마씩?’을 <b>숫자로 비교해 보는 공부용</b> 앱입니다. 정답 하나를 고르지 않습니다.</li>
+        <li>만든 이(클로드)는 투자 자문 자격이 없습니다. 실제 결정 전에는 은행·증권사·세무사와 상담하세요.</li>
+        <li>입력한 숫자는 이 기기 안에만 저장되고 어디로도 보내지 않습니다.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>세 AI가 함께 확인한 방법</h2>
+      <ol class="steps">
+        <li><b>제미나이</b>가 구글 검색으로 금리·세금·부동산·수익률 29개 질문의 숫자와 출처를 모음</li>
+        <li><b>챗GPT</b>가 같은 질문을 따로 검색 — 이번에는 중간에 사용 한도(12-27 08:18에 풀림)에 걸려 일부만 확인. 남은 몫은 클로드가 직접 다시 검색</li>
+        <li><b>클로드</b>가 두 답을 견주고, 크게 갈리는 숫자(기준금리·코스피 흐름·종부세·ISA·코인 세금)를 다시 검색하고, 과거 기록은 원자료(FRED·야후·다모다란)로 직접 계산</li>
+        <li>맞는 것은 ✔, 출처마다 조금 다른 것은 ≈(범위로 적음), 확정 못 한 것은 ? 로 표시</li>
+      </ol>
+      <p class="small muted">조사 원문: 클로드\참고자료\10억플랜_조사_20261225</p>
+    </div>
+    <div class="card">
+      <h2>계산 방법</h2>
+      <ul class="easy" id="method"></ul>
+    </div>
+    <div class="card">
+      <h2>깃허브에서 참고한 것</h2>
+      <p class="small muted">코드를 가져오지 않고 계산 방법만 참고했습니다.</p>
+      <ul class="easy" id="refs"></ul>
+    </div>
+    <div class="card">
+      <h2>앱 정보</h2>
+      <p class="small" id="appInfo"></p>
+      <div id="updBox"></div>
+    </div>
+  </section>
+</main>
+<p class="foot">공부용 · 매수 추천 아님 · 숫자 기준일 2026-12-25 · 만든이 단디</p>
+
+<script src="updater.js"></script>
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
