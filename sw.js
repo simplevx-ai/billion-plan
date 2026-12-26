@@ -1,9 +1,10 @@
 // 앱 화면·과거 기록 파일을 저장해 빨리 열리게 한다. 늘 새로 받아 보고, 안 되면 저장본을 쓴다.
-const CACHE = 'billion-plan-v0.2.0';
+const CACHE = 'billion-plan-v0.2.1';
 const FILES = ['./', 'gate.js', 'index.html', 'css/app.css', 'js/data.js', 'js/sim.js', 'js/state.js', 'js/app.js', 'updater.js', 'manifest.webmanifest', 'data/history.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
+// 꼭 필요한 파일을 하나라도 못 받으면 새 판을 켜지 않는다(옛 판 저장본이 그대로 남고, 다음에 다시 받음)
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'no-cache' })).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'no-cache' })).catch((x) => { if (!/^(icons|manifest)/.test(f)) throw x; })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('billion-plan-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

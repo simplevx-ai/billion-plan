@@ -7,7 +7,7 @@
   const MAX_MINE = 5;
   // 숫자 칸마다 [가장 작은 값, 가장 큰 값, 비었을 때]. null = 빈 칸 그대로
   const LIM = {
-    total: [0.01, 1000, 10], wd: [0, 100000, 0], add: [0, 100000, 0], pen: [0, 10000, 0], goal: [0, 10000, null],
+    total: [0.0001, 1000, 10], wd: [0, 100000, 0], add: [0, 100000, 0], pen: [0, 10000, 0], goal: [0, 10000, null],
     age: [15, 100, null], addTo: [15, 110, null], wdFrom: [15, 110, null], penFrom: [15, 110, null],
     horizon: [1, 40, 20], drag: [0, 5, 0.5], fin: [0, 1e7, 3000], other: [0, 1e7, 0], other2: [0, 1e7, 0],
   };
@@ -39,7 +39,7 @@
     s.startY = START_YEARS.includes(+raw.startY) ? +raw.startY : 2001;
     // 이자·배당률, 앞으로 수익률 — 내가 바꾼 것만 들어 있음
     s.y = {}; s.t = {};
-    if (isObj(raw.y)) D.ASSETS.forEach((a) => { const n = num(raw.y[a.k], Y_LIM[0], Y_LIM[1], null); if (n !== null) s.y[a.k] = n; });
+    if (isObj(raw.y)) D.ASSETS.forEach((a) => { if (a.it === 'none') return; const n = num(raw.y[a.k], Y_LIM[0], Y_LIM[1], null); if (n !== null) s.y[a.k] = n; });
     if (isObj(raw.t)) Object.keys(D.VIEWS.base.t).forEach((c) => { const n = num(raw.t[c], T_LIM[0], T_LIM[1], null); if (n !== null) s.t[c] = n; });
     s.view = raw.view === 'my' ? (Object.keys(s.t).length ? 'my' : 'base') : (Object.prototype.hasOwnProperty.call(D.VIEWS, raw.view) ? raw.view : 'base');
     // 내 바구니 — 0.1.x 의 '내 마음대로'(custom)는 첫 번째 내 바구니가 된다
@@ -67,13 +67,16 @@
     const t = sum(w), o = {}; if (t <= 0 || units <= 0) return o;
     const rows = Object.keys(w).filter((k) => w[k] > 0).map((k) => { const x = w[k] / t * units; return { k, f: Math.floor(x + 1e-9), r: x - Math.floor(x + 1e-9) }; });
     let left = Math.round(units - rows.reduce((s, r) => s + r.f, 0));
-    rows.slice().sort((a, b) => b.r - a.r).forEach((r) => { if (left > 0) { r.f++; left--; } });
+    rows.slice().sort((a, b) => Math.round((b.r - a.r) * 1e6) || (a.k < b.k ? -1 : 1)) // 셈 찌꺼기로 순서가 바뀌지 않게, 같으면 늘 같은 순서
+      .forEach((r) => { if (left > 0) { r.f++; left--; } });
     rows.forEach((r) => { if (r.f > 0) o[r.k] = r.f; });
     return o;
   }
   const manOf = (total) => Math.round(total * 1e4);           // 억 원 → 만 원
   const amounts = (w, total) => share(w, manOf(total));        // 자산마다 몇 만 원
-  function percents(w) { const o = share(w, 1000); for (const k in o) o[k] = o[k] / 10; return o; } // 0.1% 단위, 합 100
+  // 비중(합 100). 반올림하지 않고 그대로 둬야 금액으로 되돌렸을 때 적은 돈이 사라지지 않는다 — 보여 줄 때만 showPct 로 줄임
+  function percents(w) { const t = sum(w), o = {}; if (t > 0) for (const k in w) if (w[k] > 0) o[k] = w[k] / t * 100; return o; }
+  const showPct = (v) => (v >= 0.005 ? +v.toFixed(2) : +(+v).toPrecision(1));
   const toUnit = (w, u, total) => (u === 'won' ? amounts(w, total) : percents(w));
 
   // ---------- 나이 → 몇 년 뒤 ----------
@@ -93,6 +96,6 @@
   // 앞으로 수익률: 내가 바꾼 것만 바꾸고 나머지는 '조심스럽게' 값
   function myTargets(s, D) { const o = Object.assign({}, D.VIEWS.base.t); for (const c in s.t) o[c] = s.t[c] / 100; return o; }
 
-  root.State = { TABS, START_YEARS, MAX_MINE, LIM, Y_LIM, T_LIM, W_MAX, num, lim, clean, cleanName, newKey, sum, share, amounts, percents, toUnit, manOf, yearsTo, flow, myTargets };
+  root.State = { V: '0.2.1', TABS, START_YEARS, MAX_MINE, LIM, Y_LIM, T_LIM, W_MAX, num, lim, clean, cleanName, newKey, sum, share, amounts, percents, showPct, toUnit, manOf, yearsTo, flow, myTargets };
   if (typeof module !== 'undefined') module.exports = root.State;
 })(typeof window !== 'undefined' ? window : globalThis);

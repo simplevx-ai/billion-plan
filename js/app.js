@@ -1,7 +1,16 @@
 /* 화면 — 계산은 Sim, 숫자·설명은 DATA, 내가 넣은 숫자는 State */
 (function () {
   'use strict';
-  const APP_VERSION = '0.2.0';
+  const APP_VERSION = '0.2.1';
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // 새 판으로 바뀌는 순간 인터넷이 끊기면 옛 파일과 새 파일이 섞일 수 있다. 섞인 채로 셈하지 않고 다시 연다
+  if ([window.DATA, window.Sim, window.State].some((x) => !x || x.V !== APP_VERSION) || document.documentElement.dataset.v !== APP_VERSION) {
+    let again = false; try { const first = !sessionStorage.getItem('bp-mix'); sessionStorage.setItem('bp-mix', '1'); again = first; } catch (e) { /* 표시를 못 남기면 끝없이 다시 열 수 있으니 안내만 */ }
+    if (again) { location.reload(); return; }
+    document.querySelector('main').innerHTML = '<div class="card"><b>새 버전을 받다가 멈췄습니다.</b><p class="small">인터넷이 되는 곳에서 다시 열어 주세요. 넣어 둔 숫자는 그대로 있습니다.</p><button class="btn block" type="button" onclick="location.reload()">다시 열기</button></div>';
+    return;
+  }
+  try { sessionStorage.removeItem('bp-mix'); } catch (e) { /* 무시 */ }
   const D = window.DATA, S = window.Sim, G = window.State;
   const A = {}; D.ASSETS.forEach((a) => { A[a.k] = a; });
   const GCOL = { keep: '#3d5a80', income: '#2ec4b6', grow: '#8e5bd6', real: '#d99a00' };
@@ -10,7 +19,14 @@
   // ---------- 저장 ----------
   const st = G.clean(load(), D);
   function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 저장 못 해도 계산은 됨 */ } }
+  // undo: 방금 누른 가져오기·비우기·지우기 앞의 모습. 그 뒤에 다른 것을 고치면(save) 지운다. 탭만 옮길 때(save(true))는 둔다
+  let undo = null, fresh = false, whole = false; // whole: 불러오기·모두 처음으로(견줄 바구니·시작한 해까지 되돌림)
+  const keep = (all) => { undo = JSON.stringify(st); fresh = true; whole = all === true; };
+  function save(same) {
+    if (!same) { if (fresh) fresh = false; else undo = null; }
+    let ok = true; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { ok = false; }
+    document.getElementById('saveBad').hidden = ok; // 저장이 막혀도 계산은 되지만, 닫으면 사라진다고 알린다
+  }
 
   // ---------- 모양 ----------
   const $ = (id) => document.getElementById(id);
@@ -26,7 +42,7 @@
     return Math.round(v).toLocaleString('ko-KR') + '원';
   }
   const wonw = (v) => { const t = won(v); return t.endsWith('원') ? t : t + ' 원'; };
-  const totalWon = () => st.total * 1e8;
+  const totalWon = () => Math.round(st.total * 1e8);
   const planList = () => D.PLANS.concat(st.mine.map((b) => ({ k: b.k, n: '🎚️ ' + b.n, s: '내 바구니', d: '내가 직접 나눈 바구니. ‘내 숫자’ 탭에서 고칩니다.', w: b.w, mine: true })));
   const planOf = (k) => planList().find((p) => p.k === k) || D.PLANS[2];
   const yOf = (a) => (st.y[a.k] !== undefined ? st.y[a.k] : a.y);
@@ -48,7 +64,7 @@
   // 첫해 들어오는 돈과 세금(내 다른 소득·부부 나누기·1주택 반영)
   function firstYear(p) {
     const inc = S.income(p.w, D.ASSETS, totalWon(), st.y), of = (k) => { const r = inc.rows.find((x) => x.k === k); return r ? r.inc : 0; };
-    const fin = inc.interest + inc.dividend;
+    const fin = Math.round(inc.interest + inc.dividend);
     const tx = S.yearTax({ fin, apt: of('apt'), shop: of('shop'), other: st.other * 1e4, other2: st.other2 * 1e4, split: st.split, oneHome: st.oneHome });
     return { inc, fin, tx, net: inc.total - tx.total };
   }
@@ -86,22 +102,22 @@
     document.querySelectorAll('.needage').forEach((el) => { el.disabled = st.age === null; el.placeholder = st.age === null ? '지금 나이 먼저' : el.dataset.ph; });
     document.querySelectorAll('.spouse').forEach((el) => { el.hidden = !st.split; });
   }
-  let later = 0, undo = null; // undo: 방금 누른 가져오기·비우기·지우기 앞의 모습(다른 것을 고치면 지움)
+  let later = 0;
   const soon = () => { clearTimeout(later); later = setTimeout(render, 180); };
   const WHOLE = ['age', 'addTo', 'wdFrom', 'penFrom', 'horizon'];
   nums().forEach((el) => {
     const k = el.dataset.n;
-    el.addEventListener('input', () => { const v = G.lim(k, el.value); st[k] = v !== null && WHOLE.includes(k) ? Math.round(v) : v; undo = null; save(); syncNums(); if (k === 'total' && st.tab === 'my' && H) fillRows(); soon(); });
+    el.addEventListener('input', () => { const v = G.lim(k, el.value); st[k] = v !== null && WHOLE.includes(k) ? Math.round(v) : v; save(); syncNums(); if (k === 'total' && st.tab === 'my' && H) fillRows(); soon(); });
     el.addEventListener('change', () => { el.value = st[k] === null ? '' : st[k]; });
   });
-  document.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', () => { st[el.dataset.c] = el.checked; undo = null; save(); syncNums(); render(); }));
+  document.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', () => { st[el.dataset.c] = el.checked; save(); syncNums(); render(); }));
 
   function pickPlan(k) { st.plan = k; if (st.mine.some((b) => b.k === k)) st.cur = k; save(); render(); }
 
   // ---------- 탭 ----------
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   function showTab(t) {
-    st.tab = t; save(); syncNums();
+    st.tab = t; save(true); syncNums();
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== 'tab-' + t; });
     render();
@@ -220,7 +236,7 @@
 
   $('editPlan').addEventListener('click', () => {
     const p = planOf(st.plan);
-    if (p.mine) { st.cur = p.k; save(); } else if (!addBasket(p)) { goTab('my', 'bCard'); say('bMsg', '내 바구니는 ' + G.MAX_MINE + '개까지입니다. 하나를 지우거나, 아래 ‘가져오기’로 지금 바구니에 덮어 주세요.'); return; }
+    if (p.mine) { st.cur = p.k; save(true); } else if (!addBasket(p)) { goTab('my', 'bCard'); say('bMsg', '내 바구니는 ' + G.MAX_MINE + '개까지입니다. 하나를 지우거나, 아래 ‘가져오기’로 지금 바구니에 덮어 주세요.'); return; }
     goTab('my', 'bCard');
   });
 
@@ -250,9 +266,9 @@
     yrs.slice().reverse().forEach((yy) => {
       y += '<tr><td>' + yy + (yy === 2026 ? '*' : '') + '</td>' + per.map((o) => '<td class="' + ud(o[yy]) + '">' + spct(o[yy]) + '</td>').join('') + '<td>' + pct(H.ann[yy].cpi) + '</td></tr>';
     });
-    y += '<tr class="sep"><td colspan="' + (plans.length + 2) + '">크게 흔들린 때 (고점 달 → 바닥 달)</td></tr>';
+    y += '<tr class="sep"><td colspan="' + (plans.length + 2) + '">크게 흔들린 때 (모두 같은 두 달로 견줌)</td></tr>';
     CRISES.forEach((c) => {
-      y += '<tr><td>' + esc(c.n) + '<br><small class="muted">' + c.f + '→' + c.t + '</small></td>' + plans.map((p) => { const r = S.periodReturn(H, p.w, D.ASSETS, c.f, c.t); return '<td class="' + ud(r) + '">' + spct(r) + '</td>'; }).join('') + '<td></td></tr>';
+      y += '<tr><td>' + esc(c.n) + '<br><small class="muted">' + c.f + '→' + c.t + '</small></td>' + plans.map((p) => { const r = S.periodReturn(bt(p), c.f, c.t); return '<td class="' + ud(r) + '">' + spct(r) + '</td>'; }).join('') + '<td></td></tr>';
     });
     $('yrTable').innerHTML = y + '</tbody>';
 
@@ -277,10 +293,10 @@
     chips($('horizons'), [10, 20, 30, 40].map((n) => ({ k: String(n), n: n + '년' })), String(st.horizon), (k) => { st.horizon = +k; save(); syncNums(); renderFut(); });
     $('futFlow').innerHTML = hasFlow() || st.age !== null ? '🗓️ ' + flowWords() : '';
     const p = planOf(st.plan), Y = st.horizon;
+    $('futTitle').textContent = p.n + ' · ' + Y + '년 · ' + viewName();
     if (!Object.keys(S.norm(p.w)).length) { $('futKpis').innerHTML = '<p class="muted">이 바구니는 비어 있습니다. ‘내 숫자’ 탭에서 넣어 주세요.</p>'; ['futWarn', 'fan', 'futTable'].forEach((id) => { $(id).innerHTML = ''; }); return; }
     const m = mc(p);
     const T = totalWon();
-    $('futTitle').textContent = p.n + ' · ' + Y + '년 · ' + viewName();
     const k = goalKpis(m).concat([
       ['해마다 (가운데)', spct(m.ann.p50), '물가 빼기 전 · 10번 중 8번: ' + spct(m.ann.p10) + ' ~ ' + spct(m.ann.p90), ud(m.ann.p50)],
       [Y + '년 뒤 가운데', won(m.real.p50[Y]), '오늘 돈 가치 (그때 돈으로는 ' + won(m.nom.p50[Y]) + ')', ''],
@@ -304,13 +320,13 @@
   function renderPast() {
     chips($('pastPlans'), planList(), st.plan, pickPlan);
     const ys = G.START_YEARS;
-    chips($('startYears'), ys.map((y) => ({ k: String(y), n: y + '년' })), String(st.startY), (k) => { st.startY = +k; save(); renderPast(); });
+    chips($('startYears'), ys.map((y) => ({ k: String(y), n: y + '년' })), String(st.startY), (k) => { st.startY = +k; save(true); renderPast(); });
     const p = planOf(st.plan), T = totalWon();
     if (!Object.keys(S.norm(p.w)).length) { $('pastTitle').textContent = '과거'; $('pastKpis').innerHTML = '<p class="muted">이 바구니는 비어 있습니다. ‘내 숫자’ 탭에서 넣어 주세요.</p>'; ['pastChart', 'crisisTable'].forEach((id) => { $(id).innerHTML = ''; }); return; }
     const b = S.backtest(H, p.w, D.ASSETS, { fromY: st.startY }), d = S.backtest(H, { deposit: 1 }, D.ASSETS, { fromY: st.startY });
     $('pastTitle').textContent = st.startY + '년 1월에 ' + won(T) + '을 ' + p.n + '에 넣었다면';
     const k = [
-      ['지금(2026-12) 얼마', won(T * b.end), '오늘 돈 가치로 ' + won(T * b.endReal), ud(b.end - 1)],
+      ['지금(2026-12) 얼마', won(T * b.end), '물가를 빼고 ' + st.startY + '년 돈으로 치면 ' + won(T * b.endReal), ud(b.end - 1)],
       ['해마다 평균', spct(b.cagr), '물가 빼면 ' + spct(b.realCagr), ud(b.cagr)],
       ['가장 크게 빠진 폭', pct(b.mdd), b.mddAt ? b.mddAt.from + ' → ' + b.mddAt.to + (b.recovered ? ' · ' + b.recovered + '에 되찾음' : ' · 아직 못 되찾음') : '없음', 'down'],
       ['예금만 넣었다면', won(T * d.end), '차이 ' + (b.end >= d.end ? '+' : '') + won(T * (b.end - d.end)), ''],
@@ -322,7 +338,7 @@
     $('pastChart').innerHTML = lineChart([{ pts: dp, cls: 'l-dep' }, { pts, cls: 'l-main' }], { fmt: won, xticks: xt, baseline: T, label: '과거 그림' });
     const plans = [p, planOf('depo'), planOf('growth'), planOf('safe')].filter((x, i, arr) => arr.findIndex((z) => z.k === x.k) === i);
     $('crisisTable').innerHTML = '<thead><tr><th>때</th>' + plans.map((x) => '<th>' + esc(x.n) + '</th>').join('') + '</tr></thead><tbody>' +
-      CRISES.map((c) => '<tr><td>' + esc(c.n) + ' <small class="muted">' + c.f + '→' + c.t + '</small></td>' + plans.map((x) => { const r = S.periodReturn(H, x.w, D.ASSETS, c.f, c.t); return '<td class="' + ud(r) + '">' + spct(r) + '<br><small class="muted">' + (r > 0 ? '+' : '') + won(T * r) + '</small></td>'; }).join('') + '</tr>').join('') + '</tbody>';
+      CRISES.map((c) => '<tr><td>' + esc(c.n) + ' <small class="muted">' + c.f + '→' + c.t + '</small></td>' + plans.map((x) => { const r = S.periodReturn(bt(x), c.f, c.t); return '<td class="' + ud(r) + '">' + spct(r) + '<br><small class="muted">' + (r > 0 ? '+' : '') + won(T * r) + '</small></td>'; }).join('') + '</tr>').join('') + '</tbody>';
   }
 
   // ---------- 🧱 자산 ----------
@@ -364,13 +380,12 @@
     ];
     $('taxTips').innerHTML = tips.map((t) => '<li>' + t + '</li>').join('');
   }
-  $('finFrom').addEventListener('click', () => { st.fin = Math.round(firstYear(planOf(st.plan)).fin / 1e4); save(); syncNums(); renderTax(); });
+  $('finFrom').addEventListener('click', () => { st.fin = firstYear(planOf(st.plan)).fin / 1e4; save(); syncNums(); renderTax(); });
 
   // ---------- ✏️ 내 숫자 ----------
   const COLS = { dep: '예금·파킹', kbond: '한국 국채', ust: '미국 국채(원화)', kospi: '코스피·고배당', sp500: 'S&P500·미국 배당', ndx: '나스닥100', house: '집·상가(월세 포함)', gold: '금', btc: '비트코인', cpi: '물가' };
   const cur = () => st.mine.find((b) => b.k === st.cur) || st.mine[0];
   function say(id, t) { const el = $(id); el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 7000); }
-  const keep = () => { undo = JSON.stringify(st); };
   // 두 번 눌러야 하는 단추(지우기·처음으로)
   function twice(btn, fn) {
     const label = btn.textContent; let t = 0;
@@ -395,10 +410,10 @@
       D.ASSETS.filter((a) => a.grp === g).map((a) => '<div class="arow"><label for="b_' + a.k + '">' + a.e + ' ' + esc(a.n) + '</label><span class="inp"><input type="number" id="b_' + a.k + '" data-a="' + a.k + '" min="0" step="any" inputmode="decimal" placeholder="0"><i>' + (b.u === 'won' ? '만 원' : '%') + '</i></span><output id="o_' + a.k + '" for="b_' + a.k + '"></output></div>').join('')).join('');
   }
   function fillRows() {
-    const b = cur(), t = G.sum(b.w), am = G.amounts(b.w, st.total), w = b.u === 'won' ? am : b.w;
+    const b = cur(), t = G.sum(b.w), am = G.amounts(b.w, st.total), w = b.u === 'won' ? am : b.w, show = (v) => (!v ? '' : b.u === 'won' ? v : G.showPct(v));
     D.ASSETS.forEach((a) => {
-      const el = $('b_' + a.k); if (document.activeElement !== el) el.value = w[a.k] ? w[a.k] : '';
-      $('o_' + a.k).innerHTML = am[a.k] ? '<b>' + won(am[a.k] * 1e4) + '</b><small>' + +(b.w[a.k] / t * 100).toFixed(1) + '%</small>' : '';
+      const el = $('b_' + a.k); if (document.activeElement !== el) el.value = show(w[a.k]);
+      $('o_' + a.k).innerHTML = am[a.k] ? '<b>' + won(am[a.k] * 1e4) + '</b><small>' + G.showPct(b.w[a.k] / t * 100) + '%</small>' : '';
     });
     const off = b.u === 'pct' && t > 0 && Math.abs(t - 100) > 0.049;
     $('bSum').innerHTML = !t ? '아직 비어 있습니다. 칸에 숫자를 넣거나, 위에서 다른 바구니를 가져오세요.' : b.u === 'won' ? '합계 <b>' + wonw(totalWon()) + '</b> <span class="muted">— ‘가진 돈’도 이 합계로 맞춥니다.</span>'
@@ -415,15 +430,15 @@
     }
     if (v > 0) b.w[k] = v; else delete b.w[k];
     if (b.u === 'won' && G.sum(b.w) > 0) st.total = G.sum(b.w) / 1e4;
-    st.plan = b.k; undo = null; save(); syncNums(); fillRows(); soon();
+    st.plan = b.k; save(); syncNums(); fillRows(); soon();
   });
-  $('bRows').addEventListener('change', (e) => { const k = e.target.dataset.a; if (k) { const b = cur(), w = b.u === 'won' ? G.amounts(b.w, st.total) : b.w; e.target.value = w[k] ? w[k] : ''; } });
-  $('bName').addEventListener('input', (e) => { const b = cur(); b.n = G.cleanName(e.target.value, st.mine.indexOf(b)); undo = null; $('bUndo').hidden = true; save(); renderMyChips(); });
+  $('bRows').addEventListener('change', (e) => { const k = e.target.dataset.a; if (k) { const b = cur(), w = b.u === 'won' ? G.amounts(b.w, st.total) : b.w; e.target.value = !w[k] ? '' : b.u === 'won' ? w[k] : G.showPct(w[k]); } });
+  $('bName').addEventListener('input', (e) => { const b = cur(); b.n = G.cleanName(e.target.value, st.mine.indexOf(b)); save(); $('bUndo').hidden = true; renderMyChips(); });
   $('bName').addEventListener('change', (e) => { e.target.value = cur().n; });
   $('bAdd').addEventListener('click', () => { if (addBasket(null)) { render(); $('bName').focus(); } });
   $('bClear').addEventListener('click', () => { keep(); cur().w = {}; save(); render(); });
   $('bFit').addEventListener('click', () => { keep(); const b = cur(); b.w = G.percents(b.w); save(); render(); });
-  $('bUndo').addEventListener('click', () => { if (!undo) return; const o = Object.assign(JSON.parse(undo), { tab: st.tab }); undo = null; replaceAll(o); });
+  $('bUndo').addEventListener('click', () => { if (!undo) return; const o = Object.assign(JSON.parse(undo), { tab: st.tab }, whole ? {} : { vs: st.vs, startY: st.startY }); undo = null; replaceAll(o); });
   const delBack = twice($('bDel'), () => { if (st.mine.length < 2) return; keep(); const k = cur().k; st.mine = st.mine.filter((b) => b.k !== k); st.cur = st.mine[0].k; if (st.plan === k) st.plan = st.cur; save(); render(); });
   $('bFrom').addEventListener('change', (e) => {
     const src = planList().find((p) => p.k === e.target.value); e.target.value = '';
@@ -452,13 +467,13 @@
     }
     // 내 바구니
     if (document.activeElement !== $('bName')) $('bName').value = b.n;
-    chips($('bUnit'), [{ k: 'won', n: '금액으로 (만 원)' }, { k: 'pct', n: '비율로 (%)' }], b.u, (u) => { const c = cur(); if (c.u === u) return; c.w = G.toUnit(c.w, u, st.total); c.u = u; undo = null; save(); render(); });
+    chips($('bUnit'), [{ k: 'won', n: '금액으로 (만 원)' }, { k: 'pct', n: '비율로 (%)' }], b.u, (u) => { const c = cur(); if (c.u === u) return; c.w = G.toUnit(c.w, u, st.total); c.u = u; save(); render(); });
     $('bFrom').innerHTML = '<option value="">고르면 바로 채워집니다</option>' + planList().filter((x) => x.k !== b.k).map((x) => '<option value="' + esc(x.k) + '">' + esc(x.n) + '</option>').join('');
     if (rowsFor !== b.k + b.u) { delBack(); buildRows(); }
     fillRows();
     // 다른 바구니와 차이
     const mine = G.amounts(b.w, st.total), to = G.amounts(D.PLANS.find((x) => x.k === st.vs).w, st.total);
-    chips($('vsChips'), D.PLANS, st.vs, (k) => { st.vs = k; save(); renderMy(); });
+    chips($('vsChips'), D.PLANS, st.vs, (k) => { st.vs = k; save(true); renderMy(); });
     $('vsTable').innerHTML = !G.sum(b.w) ? '<p class="muted small">위 칸에 금액을 넣으면 나옵니다.</p>' : '<table class="mix"><thead><tr><th>자산</th><th>내 것</th><th>견줄 것</th><th>차이</th></tr></thead><tbody>' + D.ASSETS.filter((a) => mine[a.k] || to[a.k]).map((a) => {
       const x = mine[a.k] || 0, z = to[a.k] || 0, d = z - x;
       return '<tr><td>' + a.e + ' ' + esc(a.n) + '</td><td>' + (x ? won(x * 1e4) : '-') + '</td><td>' + (z ? won(z * 1e4) : '-') + '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'down' : 'muted') + '">' + (d ? (d > 0 ? '+' : '') + won(d * 1e4) : '같음') + '</td></tr>';
@@ -484,7 +499,7 @@
     const v = G.num(e.target.value, y ? G.Y_LIM[0] : G.T_LIM[0], y ? G.Y_LIM[1] : G.T_LIM[1], null), o = y ? st.y : st.t;
     if (v === null) delete o[y || t]; else o[y || t] = v;
     if (t) st.view = Object.keys(st.t).length ? 'my' : st.view === 'my' ? 'base' : st.view;
-    undo = null; save(); soon();
+    save(); soon();
   });
   $('rateBox').addEventListener('change', (e) => { const y = e.target.dataset.y, t = e.target.dataset.t; if (y || t) { const v = (y ? st.y : st.t)[y || t]; e.target.value = v === undefined ? '' : v; } });
   $('rateReset').addEventListener('click', () => { keep(); st.y = {}; st.t = {}; st.drag = G.LIM.drag[2]; if (st.view === 'my') st.view = 'base'; save(); syncNums(); render(); });
@@ -500,9 +515,9 @@
     const t = $('mvBox').value, i = t.indexOf('{'), j = t.lastIndexOf('}'); let o = null;
     try { o = JSON.parse(t.slice(i, j + 1)); } catch (x) { /* 아래에서 알림 */ }
     if (!o || typeof o !== 'object' || o.total === undefined || !Array.isArray(o.mine)) { say('mvMsg', '10억 플랜에서 복사한 글이 아니거나 일부가 잘렸습니다. 다시 복사해 주세요.'); return; }
-    keep(); replaceAll(Object.assign(o, { tab: 'my' })); say('mvMsg', '불러왔습니다. 잘못 불러왔으면 ‘내 바구니’의 ‘방금 것 되돌리기’를 누르세요.');
+    keep(true); replaceAll(Object.assign(o, { tab: 'my' })); say('mvMsg', '불러왔습니다. 잘못 불러왔으면 ‘내 바구니’의 ‘방금 것 되돌리기’를 누르세요.');
   });
-  twice($('mvReset'), () => { keep(); replaceAll({ tab: 'my' }); goTab('my'); });
+  twice($('mvReset'), () => { keep(true); replaceAll({ tab: 'my' }); goTab('my'); });
   document.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', () => goTab(el.dataset.go, el.dataset.at)));
 
   // ---------- ℹ️ 설명 ----------
@@ -538,5 +553,4 @@
       note.innerHTML = '<span class="down">과거 기록을 받지 못했습니다(' + esc(e instanceof SyntaxError ? '받은 자료가 깨졌어요' : e.message) + ').</span><button class="btn block" type="button" onclick="location.reload()">다시 불러오기</button>';
     });
 
-  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();

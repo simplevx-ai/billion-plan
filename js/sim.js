@@ -100,7 +100,7 @@
   // 보는 눈(view): 'hist' = 과거 그대로 / 그 밖 = 줄마다 해마다 로그 수익률을 같은 만큼 옮겨, 기하평균이 목표(target)와 같게(흔들림·같이 움직임은 그대로)
   function yearTable(H, view, targets) {
     const cols = H.cols.filter((c) => c !== 'fx');
-    const rows = H.yearList.filter((y) => H.years[y].length === 12).map((y) => H.ann[y]);
+    const yrs = H.yearList.filter((y) => H.years[y].length === 12), rows = yrs.map((y) => H.ann[y]);
     // 비트코인은 2017년 +1,300% 같은 해가 섞여 있어, 그대로 뽑으면 '해마다 비중 다시 맞추기'가 비현실적으로 큰 덤을 만든다.
     // 그래서 과거 그대로가 아닌 보는 눈에서는 흔들림(평균에서 벗어난 몫)을 절반으로 줄인다(최근 몇 해 흔들림이 줄어든 것과도 맞음).
     const SQUEEZE = { btc: 0.5 };
@@ -124,7 +124,7 @@
       return o;
     });
     const btcYears = adj.filter((r) => r.btc !== null);
-    return { rows: adj, btcYears, shift };
+    return { rows: adj, yrs, btcYears, shift };
   }
 
   function quantile(sorted, q) { if (!sorted.length) return 0; const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
@@ -137,7 +137,7 @@
    * 넣고 꺼내는 돈은 달마다 나눠 움직이므로 그해 한가운데에 한 번 움직인 것으로 어림한다. 모두 물가만큼 늘려 센다. */
   function monteCarlo(H, weights, assets, opt) {
     opt = opt || {};
-    const years = opt.years || 20, sims = opt.sims || 2000, start = opt.start || 1e9;
+    const years = opt.years || 20, sims = opt.sims || 2000, start = opt.start === undefined ? 1e9 : Math.max(0, opt.start);
     const W = norm(weights), A = {}; assets.forEach((a) => { A[a.k] = a; });
     const T = yearTable(H, opt.view || 'base', opt.targets);
     const rnd = rng(opt.seed || 20261225);
@@ -151,9 +151,19 @@
     // 줄(해)마다 바구니 수익률을 미리 셈: 비트코인 몫은 따로(2015년 전 해가 뽑히면 다른 해의 비트코인을 대신 뽑으려고)
     let btcW = 0;
     for (const k in W) if (A[k]) btcW += W[k] * (A[k].proxy.btc || 0);
-    const rowG = T.rows.map((r) => {
+    // 둘을 섞어 대신 본 자산(리츠 = 집 반·주식 반)은 과거 계산처럼 달마다 섞는다. 보는 눈의 평균 옮기기는 열두 달에 고르게 나눔
+    const mixYear = (a, y) => {
+      let g = 1;
+      H.years[y].forEach((mo) => { let x = 0; for (const c in a.proxy) { const v = mo.r[c]; x += a.proxy[c] * ((1 + (v === null || v === undefined ? mo.r.dep : v)) * Math.exp((T.shift[c] || 0) / 12) - 1); } g *= 1 + x; });
+      return g - 1;
+    };
+    const rowG = T.rows.map((r, i) => {
       let g = 0;
-      for (const k in W) { const a = A[k]; if (!a) continue; for (const c in a.proxy) if (c !== 'btc') g += W[k] * a.proxy[c] * (r[c] === null || r[c] === undefined ? r.dep : r[c]); }
+      for (const k in W) {
+        const a = A[k]; if (!a) continue;
+        if (Object.keys(a.proxy).length > 1) { g += W[k] * mixYear(a, T.yrs[i]); continue; }
+        for (const c in a.proxy) if (c !== 'btc') g += W[k] * a.proxy[c] * (r[c] === null || r[c] === undefined ? r.dep : r[c]);
+      }
       return g;
     });
     const real = Array.from({ length: years + 1 }, () => []);
@@ -203,7 +213,7 @@
     const out = { rows: [], interest: 0, dividend: 0, rent: 0, none: 0, total: 0 };
     assets.forEach((a) => {
       const w = W[a.k]; if (!w) return;
-      const amt = total * w, y = (yields && yields[a.k] !== undefined ? yields[a.k] : a.y) / 100;
+      const amt = total * w, y = a.it === 'none' ? 0 : (yields && yields[a.k] !== undefined ? yields[a.k] : a.y) / 100; // 금·코인은 이자가 없음
       const inc = amt * y;
       out.rows.push({ k: a.k, amt, y, inc, type: a.it });
       out[a.it] = (out[a.it] || 0) + inc; out.total += inc;
@@ -221,8 +231,10 @@
   }
   // 금융소득(이자+배당) 세금: 2천만 원까지 14%, 넘으면 다른 소득과 합쳐 누진(비교과세로 더 큰 쪽). 지방세 10% 더함.
   // 배당 가산(Gross-up)·배당세액공제·각종 공제는 빼고 본 '대략'이다. other = 다른 종합소득 과세표준(공제 뒤)
+  // 금액은 원 단위로 맞춘다: 셈하다 생긴 0.000000004원 때문에 '2천만 원 넘음'이 되지 않게
+  const wonInt = (v) => Math.max(0, Math.round(v || 0));
   function finTax(fin, other) {
-    fin = Math.max(0, fin || 0); other = Math.max(0, other || 0);
+    fin = wonInt(fin); other = wonInt(other);
     const withheld = fin * 0.154;
     const otherTax = progTax(other);
     if (fin <= 20e6) return { fin, withheld, total: withheld, extra: 0, comp: false, rate: fin ? withheld / fin : 0 };
@@ -230,7 +242,7 @@
     const b = otherTax + fin * 0.14;                          // 비교과세(분리했을 때)
     const nat = Math.max(a, b) - otherTax;                   // 금융소득 때문에 늘어나는 국세
     const total = nat * 1.1;
-    return { fin, withheld, total, extra: Math.max(0, total - withheld), comp: true, rate: total / fin };
+    return { fin, withheld, total, extra: wonInt(total - withheld), comp: true, rate: total / fin };
   }
 
   /* 한 사람이 한 해에 내는 세금(어림): 이자·배당 + 집 월세 + 상가·오피스텔 월세
@@ -239,7 +251,7 @@
    *  합쳐 낼 때 경비는 40%로 봄(국세청 단순경비율 집 42.6%·점포 41.5% 근처, 2025년 귀속 고시) */
   const RENT_COST = 0.4;
   function personTax(o) {
-    const other = Math.max(0, o.other || 0), fin = Math.max(0, o.fin || 0), apt = o.oneHome ? 0 : Math.max(0, o.apt || 0), shop = Math.max(0, o.shop || 0);
+    const other = wonInt(o.other), fin = wonInt(o.fin), apt = o.oneHome ? 0 : wonInt(o.apt), shop = wonInt(o.shop);
     const base = other + shop * (1 - RENT_COST), shopTax = (progTax(base) - progTax(other)) * 1.1;
     const f1 = finTax(fin, base);
     let best = null;
@@ -260,19 +272,12 @@
     return r;
   }
 
-  // 기간 수익률(달마다 처음 비중으로 맞춘다고 보고 어림) — from/to 는 'YYYY-MM', from 달 끝 → to 달 끝
-  function periodReturn(H, weights, assets, from, to) {
-    const W = norm(weights), A = {}; assets.forEach((a) => { A[a.k] = a; });
-    let g = 1;
-    H.months.forEach((mo) => {
-      const t = mo.y + '-' + String(mo.m).padStart(2, '0');
-      if (t <= from || t > to) return;
-      let x = 0; for (const k in W) if (A[k]) x += W[k] * proxyRet(mo.r, A[k].proxy);
-      g *= 1 + x;
-    });
-    return g - 1;
+  // 기간 수익률 — b 는 backtest 결과. from 달 끝 → to 달 끝(둘 다 'YYYY-MM'). 과거 그림과 같은 기록을 그대로 쓴다
+  function periodReturn(b, from, to) {
+    const at = (t) => { let v = 1; for (const p of b.path) { if (p.t > t) break; v = p.v; } return v; };
+    const f = at(from); return f > 0 ? at(to) / f - 1 : null;
   }
 
-  root.Sim = { periodReturn, loadHistory, backtest, monteCarlo, income, finTax, personTax, yearTax, progTax, norm, yearTable, quantile, rng, proxyRet };
+  root.Sim = { V: '0.2.1', periodReturn, loadHistory, backtest, monteCarlo, income, finTax, personTax, yearTax, progTax, norm, yearTable, quantile, rng, proxyRet };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof window !== 'undefined' ? window : globalThis);

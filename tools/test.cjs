@@ -39,7 +39,7 @@ ok(ks.years.find((y) => y.y === 2025).ret > 0.6, '2025년 코스피 +60% 넘게 
 const g = S.backtest(H, D.PLANS.find((p) => p.k === 'growth').w, D.ASSETS, {});
 const s = S.backtest(H, D.PLANS.find((p) => p.k === 'safe').w, D.ASSETS, {});
 ok(g.cagr > s.cagr && g.mdd < s.mdd, '고수익이 원금 지키기보다 많이 벌고 더 많이 빠짐');
-ok(near(S.periodReturn(H, { deposit: 1 }, D.ASSETS, '2001-12', '2002-12'), dep.years.find((y) => y.y === 2002).ret, 1e-9), '기간 수익률 = 그해 수익률(예금 2002)');
+ok(near(S.periodReturn(dep, '2001-12', '2002-12'), dep.years.find((y) => y.y === 2002).ret, 1e-9), '기간 수익률 = 그해 수익률(예금 2002)');
 
 // 4. 앞으로
 const o = { years: 20, view: 'base', targets: D.VIEWS.base.t };
@@ -121,6 +121,29 @@ ok(f1.addYears === 5 && f1.wdStart === 5 && f1.penStart === 10, '55살: 60살까
 const f2 = G.flow(G.clean({ add: 100, wd: 400, wdFrom: 60 }, D)); ok(f2.wdStart === 0 && f2.addYears === 20 && f2.penStart === 0, '나이를 비우면 지금부터로 봄');
 const f3 = G.flow(G.clean({ age: 60, add: 100, wd: 300 }, D)); ok(f3.addYears === 0 && G.flow(G.clean({ age: 60, add: 100, wd: 300, addTo: 63 }, D)).addYears === 3 && G.flow(G.clean({ age: 60, add: 100 }, D)).addYears === 20, '나이를 넣고 바로 꺼내 쓰면 더 넣기는 0년, 나이를 적으면 그때까지, 안 꺼내면 끝까지');
 const mt = G.myTargets(G.clean({ t: { kospi: 3 } }, D), D); ok(mt.kospi === 0.03 && mt.gold === 0.05, '내 예상: 넣은 줄만 바뀜');
+
+// 9. 12-26 챗GPT 검토에서 고친 것
+const T805 = Math.round((80500 / 1e4) * 1e8), i805 = S.income({ apt: 80000, gold: 500 }, D.ASSETS, (80500 / 1e4) * 1e8);
+ok(i805.rent !== 2e7 && near(S.yearTax({ apt: i805.rent, other: 5e7 }).total, 1540000, 1) && T805 === 805000000, '월세가 딱 2천만 원이면 154만(소수점 찌꺼기로 316만이 되지 않음)');
+ok(S.finTax(20000000.000000004, 1e8).comp === false && S.finTax(20000001, 1e8).comp === true, '이자·배당 2천만 원 경계');
+ok(S.finTax(20010000, 0).extra === 0, '더 낼 몫이 없으면 딱 0');
+D.PLANS.forEach((p) => { const b = S.backtest(H, p.w, D.ASSETS, {}), v = (t) => b.path.find((x) => x.t === t).v; const r = S.periodReturn(b, '2026-05', '2026-11'); if (!near(r, v('2026-11') / v('2026-05') - 1, 1e-12) || r < b.mdd - 1e-12) ok(false, '위기 때 수익률이 과거 그림과 다름 ' + p.n); });
+ok(near(S.periodReturn(S.backtest(H, D.PLANS.find((p) => p.k === 'balance').w, D.ASSETS, {}), '2026-05', '2026-11'), -0.1904, 0.0001), '균형 2026-05→11 = -19.04%(과거 그림과 같음)');
+const one = (y) => ({ cols: H.cols, months: H.months, yearList: [y], years: { [y]: H.years[y] }, ann: { [y]: H.ann[y] } });
+ok([2008, 2025].every((y) => near(S.monteCarlo(one(y), { reits: 1 }, D.ASSETS, { years: 1, sims: 2, view: 'hist', start: 1e9 }).nom.p50[1] / 1e9 - 1, S.backtest(H, { reits: 1 }, D.ASSETS, { fromY: y, toY: y }).end - 1, 1e-9)), '리츠: 앞으로(과거 그대로)와 과거 계산이 같은 해에 같음');
+const mixT = { house: -0.2, kospi: 0.4, dep: 0.03, cpi: 0.025 }, sh = S.yearTable(H, 'my', mixT).shift, pick19 = S.monteCarlo(H, { reits: 1 }, D.ASSETS, { years: 1, sims: 4000, view: 'my', targets: mixT, start: 1 });
+const want = H.yearList.filter((y) => H.years[y].length === 12).map((y) => H.years[y].reduce((g, m) => g * (0.5 * (1 + m.r.house) * Math.exp(sh.house / 12) + 0.5 * (1 + m.r.kospi) * Math.exp(sh.kospi / 12)), 1)).sort((a, b) => a - b);
+ok(near(pick19.nom.p50[1], (want[12] + want[13]) / 2, 0.02), '리츠: 내 예상을 바꿔도 달마다 섞어 셈');
+const tie = { cash: 1, deposit: 5 }, ti1 = G.amounts(tie, 0.0003), ti2 = G.toUnit(G.toUnit(tie, 'pct', 0.0003), 'won', 0.0003), ti3 = G.amounts({ deposit: 5, cash: 1 }, 0.0003); ok(JSON.stringify(ti1) === JSON.stringify(ti2) && ti3.cash === ti1.cash && ti3.deposit === ti1.deposit, '끝자리가 똑같이 남아도 늘 같은 쪽에 줌');
+ok(S.monteCarlo(H, { deposit: 1 }, D.ASSETS, { years: 1, sims: 5, start: 0 }).real.p50[1] === 0, '0원으로 시작하면 0원');
+const tiny = G.clean({ plan: 'custom', total: 0.0001, mine: [{ k: 'custom', u: 'won', w: { deposit: 1 } }] }, D); ok(tiny.total === 0.0001, '1만 원을 넣고 다시 열어도 1만 원');
+const rt = G.toUnit(G.toUnit({ cash: 1, deposit: 99999 }, 'pct', 10), 'won', 10); ok(rt.cash === 1 && rt.deposit === 99999, '금액→비율→금액으로 바꿔도 1만 원이 그대로');
+ok(G.showPct(33.333333) === 33.33 && G.showPct(0.001) === 0.001 && G.showPct(20) === 20, '비율 보여 주기');
+const gy = G.clean({ y: { gold: 10, deposit: 4 } }, D); ok(!('gold' in gy.y) && gy.y.deposit === 4 && S.income({ gold: 1 }, D.ASSETS, 1e9, { gold: 10 }).total === 0, '금·코인에는 이자가 안 붙음');
+const fs = require('fs'), rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const ver = rd('js/app.js').match(/APP_VERSION = '([^']+)'/)[1], html = rd('index.html');
+ok([D.V, S.V, G.V, html.match(/data-v="([^"]+)"/)[1], rd('sw.js').match(/billion-plan-v([0-9.]+)/)[1]].every((v) => v === ver) && (html.match(/\?v=([0-9.]+)/g) || []).length === 5 && html.match(/\?v=([0-9.]+)/g).every((v) => v === '?v=' + ver), '여섯 곳의 버전이 모두 같음: ' + ver);
+ok(rd('sw.js').match(/FILES = \[([^\]]+)\]/)[1].split(',').map((f) => f.trim().slice(1, -1)).every((f) => f === './' || fs.existsSync(path.join(__dirname, '..', f))), '저장본 목록의 파일이 모두 있음');
 
 console.log(bad ? '\n틀린 곳 ' + bad + '개' : '\n모두 통과');
 process.exit(bad ? 1 : 0);

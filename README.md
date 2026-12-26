@@ -17,6 +17,7 @@
 - `js/sim.js` 계산(과거 되돌려 보기·몬테카를로·세금), `js/data.js` 숫자·설명, `js/state.js` 내가 넣은 숫자 다루기, `js/app.js` 화면
 - `data/history.json` 달마다 원화 수익률 — `python tools/build_history.py <원자료 폴더>`로 다시 만듦
 - `tools/test.cjs` 계산 점검 — `node tools/test.cjs`
+- 버전을 올릴 때는 여섯 곳을 같이 바꿈: `js/app.js`, `js/data.js`, `js/sim.js`, `js/state.js`, `index.html`(data-v와 ?v=), `sw.js`(CACHE). 하나라도 다르면 앱이 셈하지 않고 안내를 보임(점검이 잡아 줌)
 - `docs/조사_세AI_교차확인_2026-12-25.md` 숫자 확인 기록, `docs/재검토_2026-12-26.md` 다시 검토한 기록
 
 ## 참고한 공개 코드(방법만, 코드는 안 가져옴)

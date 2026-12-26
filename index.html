@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-v="0.2.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=0.2.1">
 </head>
 <body>
 <header class="top">
@@ -30,6 +30,7 @@
 </nav>
 
 <main>
+  <p class="warnrow" id="saveBad" hidden>이 브라우저는 저장이 막혀 있어, 닫으면 넣은 숫자가 사라집니다. ‘내 숫자’ 탭 맨 아래에서 복사해 두세요.</p>
   <!-- 🧭 플랜 -->
   <section id="tab-plan">
     <div class="card">
@@ -41,7 +42,7 @@
       <div class="chips" id="planChips"></div>
       <p class="pdesc" id="planDesc"></p>
       <div class="row2">
-        <label class="fld">가진 돈 <span class="muted">(억 원)</span><input data-n="total" type="number" min="0.01" step="any" inputmode="decimal"></label>
+        <label class="fld">가진 돈 <span class="muted">(억 원)</span><input data-n="total" type="number" min="0.0001" step="any" inputmode="decimal"></label>
         <label class="fld">한 달 생활비로 꺼내 쓸 돈 <span class="muted">(만 원, 오늘 돈)</span><input data-n="wd" type="number" min="0" step="any" inputmode="decimal"></label>
       </div>
       <p class="small" id="flowLine"></p>
@@ -78,7 +79,7 @@
       <h2>✏️ 내 숫자 넣기</h2>
       <p class="small muted">넣으면 바로 계산되고 모든 탭에 함께 반영됩니다. 이 기기 안에만 저장됩니다. 모르는 칸은 비워 두세요.</p>
       <div class="row2 tight">
-        <label class="fld">가진 돈 <span class="muted">(억 원)</span><input data-n="total" type="number" min="0.01" step="any" inputmode="decimal"></label>
+        <label class="fld">가진 돈 <span class="muted">(억 원)</span><input data-n="total" type="number" min="0.0001" step="any" inputmode="decimal"></label>
         <label class="fld">지금 나이 <span class="muted">(살)</span><input data-n="age" type="number" min="15" max="100" inputmode="numeric" placeholder="비워도 됨"></label>
         <label class="fld">매달 더 넣을 돈 <span class="muted">(만 원)</span><input data-n="add" type="number" min="0" step="any" inputmode="decimal"></label>
         <label class="fld">몇 살까지 넣나<input data-n="addTo" class="needage" data-ph="꺼내 쓰기 전까지" type="number" min="15" max="110" inputmode="numeric"></label>
@@ -239,6 +240,7 @@
     </div>
     <div class="card">
       <h2>크게 흔들린 때</h2>
+      <p class="small muted">모든 바구니를 같은 두 달(달 끝)로 견줍니다. 바구니마다 가장 높았던 달은 조금 달라, 위의 ‘가장 크게 빠진 폭’과 다를 수 있습니다.</p>
       <div class="scroll"><table class="cmp" id="crisisTable"></table></div>
       <p class="small muted">달 마지막 값 기준이라 한 달 안의 바닥은 더 깊었을 수 있습니다.</p>
     </div>
@@ -290,9 +292,9 @@
       <h2>세 AI가 함께 확인한 방법</h2>
       <ol class="steps">
         <li><b>제미나이</b>가 구글 검색으로 금리·세금·부동산·수익률 29개 질문의 숫자와 출처를 모음</li>
-        <li><b>챗GPT</b>가 같은 질문을 따로 검색 — 이번에는 중간에 사용 한도(12-27 08:18에 풀림)에 걸려 일부만 확인. 남은 몫은 클로드가 직접 다시 검색</li>
+        <li><b>챗GPT</b>가 같은 질문을 따로 검색 — 12월 25일에는 사용 한도에 걸려 일부만 확인. 남은 몫은 클로드가 직접 다시 검색</li>
         <li><b>클로드</b>가 두 답을 견주고, 크게 갈리는 숫자(기준금리·코스피 흐름·종부세·ISA·코인 세금)를 다시 검색하고, 과거 기록은 원자료(FRED·야후·다모다란)로 직접 계산</li>
-        <li><b>12월 26일 다시 검토</b>: 제미나이가 계산 코드를 훑어 잘못을 짚고, 클로드가 하나씩 직접 돌려 맞는 것만 고침. 코인 세금(2029년부터)과 생산적금융 ISA(2027년부터)는 국가법령정보센터에 12월 22일 공포된 법 조문으로 확인</li>
+        <li><b>12월 26일 다시 검토</b>: 제미나이가 두 번, 챗GPT가 한 번 계산 코드를 훑어 잘못을 짚고, 클로드가 하나씩 직접 돌려 맞는 것만 고침. 코인 세금(2029년부터)과 생산적금융 ISA(2027년부터)는 국가법령정보센터에 12월 22일 공포된 법 조문으로 확인</li>
         <li>맞는 것은 ✔, 출처마다 조금 다른 것은 ≈(범위로 적음), 확정 못 한 것은 ? 로 표시</li>
       </ol>
       <p class="small muted">조사 원문: 클로드\참고자료\10억플랜_조사_20261225</p>
@@ -316,9 +318,9 @@
 <p class="foot">공부용 · 매수 추천 아님 · 숫자 기준일 2026-12-25 · 세법 확인 2026-12-26 · 만든이 단디</p>
 
 <script src="updater.js"></script>
-<script src="js/data.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/state.js"></script>
-<script src="js/app.js"></script>
+<script src="js/data.js?v=0.2.1"></script>
+<script src="js/sim.js?v=0.2.1"></script>
+<script src="js/state.js?v=0.2.1"></script>
+<script src="js/app.js?v=0.2.1"></script>
 </body>
 </html>

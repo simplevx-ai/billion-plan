@@ -158,6 +158,6 @@
     { n: '복슬은퇴 계산기', u: 'https://github.com/setvect/BokslRetire', l: '사용 허락 표시 없음, 생각만 참고', use: '한국어로 나이·자산·저축·생활비를 넣는 은퇴 계산 칸' },
   ];
 
-  root.DATA = { ASOF, ASSETS, GROUPS, PLANS, VIEWS, RULES, NOW, REFS };
+  root.DATA = { V: '0.2.1', ASOF, ASSETS, GROUPS, PLANS, VIEWS, RULES, NOW, REFS };
   if (typeof module !== 'undefined') module.exports = root.DATA;
 })(typeof window !== 'undefined' ? window : globalThis);
