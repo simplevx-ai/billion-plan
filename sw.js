@@ -1,6 +1,6 @@
 // 앱 화면·과거 기록 파일을 저장해 빨리 열리게 한다. 늘 새로 받아 보고, 안 되면 저장본을 쓴다.
-const CACHE = 'billion-plan-v0.1.2';
-const FILES = ['./', 'gate.js', 'index.html', 'css/app.css', 'js/data.js', 'js/sim.js', 'js/app.js', 'updater.js', 'manifest.webmanifest', 'data/history.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const CACHE = 'billion-plan-v0.2.0';
+const FILES = ['./', 'gate.js', 'index.html', 'css/app.css', 'js/data.js', 'js/sim.js', 'js/state.js', 'js/app.js', 'updater.js', 'manifest.webmanifest', 'data/history.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'no-cache' })).catch(() => {})))).then(() => self.skipWaiting()));

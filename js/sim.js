@@ -49,7 +49,7 @@
   function backtest(H, weights, assets, opt) {
     opt = opt || {};
     const fromY = opt.fromY || H.yearList[0], toY = opt.toY || H.yearList[H.yearList.length - 1];
-    const drag = (opt.drag || 0) / 12;    // 세금·비용으로 해마다 빠지는 몫(%p) → 달로 나눔
+    const drag = (opt.drag || 0) / 100 / 12;    // 세금·비용으로 해마다 빠지는 몫(%p) → 달로 나눔
     const W = norm(weights), A = {}; assets.forEach((a) => { A[a.k] = a; });
     let hold = {}, v = 1, peak = 1, mdd = 0, mddAt = null, peakAt = null, cpiG = 1, holes = false;
     const path = [], years = [];
@@ -67,7 +67,7 @@
       v = nv; cpiG *= 1 + (mo.r.cpi || 0);
       if (v > peak) { peak = v; peakAt = mo.y + '-' + String(mo.m).padStart(2, '0'); }
       const dd = v / peak - 1;
-      if (dd < mdd) { mdd = dd; mddAt = { from: peakAt || (fromY + '-01'), to: mo.y + '-' + String(mo.m).padStart(2, '0'), peak }; }
+      if (dd < mdd) { mdd = dd; mddAt = { from: peakAt || ((fromY - 1) + '-12'), to: mo.y + '-' + String(mo.m).padStart(2, '0'), peak }; }
       path.push({ t: mo.y + '-' + String(mo.m).padStart(2, '0'), v, real: v / cpiG });
       if (mo.m === 12 || (mo.y === toY && mo === H.years[toY][H.years[toY].length - 1])) {
         years.push({ y: mo.y, ret: v / yStart - 1, realRet: (v / cpiG) / yStartReal - 1, cpi: H.ann[mo.y] ? H.ann[mo.y].cpi : null });
@@ -129,6 +129,12 @@
 
   function quantile(sorted, q) { if (!sorted.length) return 0; const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
 
+  /* opt: years·sims·start(원)·view·targets·drag(%p)
+   *  add·addYears            한 달 더 넣는 돈(원, 오늘 돈)과 몇 년 동안
+   *  withdrawMonthly·wdStart  한 달 꺼내 쓰는 돈과 몇 년 뒤부터
+   *  pension·penStart        연금처럼 들어와 덜 꺼내도 되는 돈과 몇 년 뒤부터(꺼내 쓰는 돈까지만 줄임)
+   *  goal                    닿고 싶은 돈(원, 오늘 돈)
+   * 넣고 꺼내는 돈은 달마다 나눠 움직이므로 그해 한가운데에 한 번 움직인 것으로 어림한다. 모두 물가만큼 늘려 센다. */
   function monteCarlo(H, weights, assets, opt) {
     opt = opt || {};
     const years = opt.years || 20, sims = opt.sims || 2000, start = opt.start || 1e9;
@@ -136,43 +142,58 @@
     const T = yearTable(H, opt.view || 'base', opt.targets);
     const rnd = rng(opt.seed || 20261225);
     const drag = (opt.drag || 0) / 100;
-    const wd0 = (opt.withdrawMonthly || 0) * 12;   // 오늘 돈 기준 한 해 꺼내 쓰는 돈
+    const add = (opt.add || 0) * 12, addYears = opt.addYears === undefined ? years : opt.addYears;
+    const wd = (opt.withdrawMonthly || 0) * 12, wdStart = opt.wdStart || 0;
+    const pen = (opt.pension || 0) * 12, penStart = opt.penStart || 0;
+    // 해마다 들어오고 나가는 돈(오늘 돈). + 넣음, - 꺼냄
+    const flow = [0];
+    for (let t = 1; t <= years; t++) flow.push((t <= addYears ? add : 0) - (wd && t > wdStart ? Math.max(0, wd - (t > penStart ? pen : 0)) : 0));
+    // 줄(해)마다 바구니 수익률을 미리 셈: 비트코인 몫은 따로(2015년 전 해가 뽑히면 다른 해의 비트코인을 대신 뽑으려고)
+    let btcW = 0;
+    for (const k in W) if (A[k]) btcW += W[k] * (A[k].proxy.btc || 0);
+    const rowG = T.rows.map((r) => {
+      let g = 0;
+      for (const k in W) { const a = A[k]; if (!a) continue; for (const c in a.proxy) if (c !== 'btc') g += W[k] * a.proxy[c] * (r[c] === null || r[c] === undefined ? r.dep : r[c]); }
+      return g;
+    });
     const real = Array.from({ length: years + 1 }, () => []);
     const nom = Array.from({ length: years + 1 }, () => []);
-    let broke = 0, belowStart = 0, brokeYearSum = 0;
-    const annRets = [];
+    const annRets = [], brokeAt = [];
+    let belowStart = 0, reached = 0;
     for (let s = 0; s < sims; s++) {
       let v = start, cpiG = 1, dead = false, logSum = 0;
       real[0].push(v); nom[0].push(v);
       for (let t = 1; t <= years; t++) {
-        const r = T.rows[Math.floor(rnd() * T.rows.length)];
-        const rb = T.btcYears.length ? T.btcYears[Math.floor(rnd() * T.btcYears.length)].btc : r.dep;
-        if (!dead && wd0) { v -= wd0 * cpiG; if (v <= 0) { v = 0; dead = true; broke++; brokeYearSum += t; } }
-        let g = 0;
-        for (const k in W) {
-          const a = A[k]; if (!a) continue;
-          let x = 0;
-          for (const c in a.proxy) { let rv = c === 'btc' ? rb : r[c]; if (rv === null || rv === undefined) rv = r.dep; x += a.proxy[c] * rv; }
-          g += W[k] * x;
+        const i = Math.floor(rnd() * T.rows.length), r = T.rows[i], pick = rnd();
+        let g = rowG[i];
+        // 같은 해의 비트코인을 쓴다(주식과 함께 빠진 해가 그대로 들어감). 기록 없는 해만 있는 해 가운데서 뽑음
+        if (btcW) g += btcW * (r.btc !== null && r.btc !== undefined ? r.btc : T.btcYears.length ? T.btcYears[Math.floor(pick * T.btcYears.length)].btc : r.dep);
+        const m = Math.max(0, 1 + g - drag), inf = 1 + (r.cpi || 0);
+        logSum += Math.log(Math.max(1e-9, m));
+        if (!dead) {
+          v = v * m + flow[t] * cpiG * Math.sqrt(inf) * Math.sqrt(m);
+          if (v <= 0) { v = 0; if (flow[t] < 0) { dead = true; brokeAt.push(t); } }
         }
-        g -= drag;
-        logSum += Math.log(Math.max(1e-9, 1 + g));
-        if (!dead) v *= 1 + g;
-        cpiG *= 1 + (r.cpi || 0);
+        cpiG *= inf;
         nom[t].push(v); real[t].push(v / cpiG);
       }
       annRets.push(Math.exp(logSum / years) - 1);
-      if (real[years][real[years].length - 1] < start) belowStart++;
+      const last = real[years][s];
+      if (last < start) belowStart++;
+      if (opt.goal && last >= opt.goal) reached++;
     }
-    const pct = (arr, q) => arr.map((a) => quantile(a.slice().sort((x, y) => x - y), q));
-    annRets.sort((x, y) => x - y);
+    [real, nom].forEach((arr) => arr.forEach((a) => a.sort((x, y) => x - y)));
+    const pct = (arr, q) => arr.map((a) => quantile(a, q));
+    annRets.sort((x, y) => x - y); brokeAt.sort((x, y) => x - y);
+    const alive = [1]; for (let t = 1, j = 0; t <= years; t++) { while (j < brokeAt.length && brokeAt[j] <= t) j++; alive.push(1 - j / sims); }
     return {
       years, sims,
       real: { p10: pct(real, 0.1), p25: pct(real, 0.25), p50: pct(real, 0.5), p75: pct(real, 0.75), p90: pct(real, 0.9) },
       nom: { p10: pct(nom, 0.1), p50: pct(nom, 0.5), p90: pct(nom, 0.9) },
       ann: { p10: quantile(annRets, 0.1), p50: quantile(annRets, 0.5), p90: quantile(annRets, 0.9) },
-      success: 1 - broke / sims, brokeAvgYear: broke ? brokeYearSum / broke : null,
-      belowStart: belowStart / sims, shift: T.shift,
+      success: 1 - brokeAt.length / sims, alive,
+      brokeFirst: brokeAt.length >= sims * 0.1 ? brokeAt[Math.max(0, Math.ceil(sims * 0.1) - 1)] : null, // 10번 중 1번은 이 해까지 바닥남
+      belowStart: belowStart / sims, goalP: opt.goal ? reached / sims : null, shift: T.shift, flow,
     };
   }
 
@@ -201,7 +222,7 @@
   // 금융소득(이자+배당) 세금: 2천만 원까지 14%, 넘으면 다른 소득과 합쳐 누진(비교과세로 더 큰 쪽). 지방세 10% 더함.
   // 배당 가산(Gross-up)·배당세액공제·각종 공제는 빼고 본 '대략'이다. other = 다른 종합소득 과세표준(공제 뒤)
   function finTax(fin, other) {
-    other = Math.max(0, other || 0);
+    fin = Math.max(0, fin || 0); other = Math.max(0, other || 0);
     const withheld = fin * 0.154;
     const otherTax = progTax(other);
     if (fin <= 20e6) return { fin, withheld, total: withheld, extra: 0, comp: false, rate: fin ? withheld / fin : 0 };
@@ -212,6 +233,32 @@
     return { fin, withheld, total, extra: Math.max(0, total - withheld), comp: true, rate: total / fin };
   }
 
+  /* 한 사람이 한 해에 내는 세금(어림): 이자·배당 + 집 월세 + 상가·오피스텔 월세
+   *  집 월세: 1주택(기준시가 12억 이하)이면 0. 한 해 2천만 원까지는 14%(경비 50%, 월세 말고 합쳐 내는 소득이 2천만 이하면 200만 더 뺌)로 따로 끝내기와 합쳐 내기 가운데 적은 쪽, 넘으면 합쳐 냄
+   *  상가·오피스텔(업무용) 월세: 금액과 상관없이 다른 소득과 합쳐 누진
+   *  합쳐 낼 때 경비는 40%로 봄(국세청 단순경비율 집 42.6%·점포 41.5% 근처, 2025년 귀속 고시) */
+  const RENT_COST = 0.4;
+  function personTax(o) {
+    const other = Math.max(0, o.other || 0), fin = Math.max(0, o.fin || 0), apt = o.oneHome ? 0 : Math.max(0, o.apt || 0), shop = Math.max(0, o.shop || 0);
+    const base = other + shop * (1 - RENT_COST), shopTax = (progTax(base) - progTax(other)) * 1.1;
+    const f1 = finTax(fin, base);
+    let best = null;
+    if (apt <= 20e6) best = { apt: Math.max(0, apt * 0.5 - (!f1.comp && base <= 20e6 ? 2e6 : 0)) * 0.154, f: f1 };
+    if (apt > 0) {
+      const b2 = base + apt * (1 - RENT_COST), c = { apt: (progTax(b2) - progTax(base)) * 1.1, f: finTax(fin, b2) };
+      if (!best || c.apt + c.f.total < best.apt + best.f.total) best = c;
+    }
+    return { fin: best.f, finTax: best.f.total, aptTax: best.apt, shopTax, rentTax: best.apt + shopTax, total: best.f.total + best.apt + shopTax };
+  }
+  // 부부가 반씩 나눠 가졌으면(split) 두 사람 몫을 따로 셈해 더한다. other2 = 배우자의 다른 소득
+  function yearTax(o) {
+    if (!o.split) { const a = personTax(o); return Object.assign({}, a, { comp: a.fin.comp, extra: a.fin.extra, withheld: a.fin.withheld }); }
+    const half = { fin: (o.fin || 0) / 2, apt: (o.apt || 0) / 2, shop: (o.shop || 0) / 2, oneHome: o.oneHome };
+    const a = personTax(Object.assign({}, half, { other: o.other })), b = personTax(Object.assign({}, half, { other: o.other2 }));
+    const r = {}; ['finTax', 'aptTax', 'shopTax', 'rentTax', 'total'].forEach((k) => { r[k] = a[k] + b[k]; });
+    r.comp = a.fin.comp || b.fin.comp; r.extra = a.fin.extra + b.fin.extra; r.withheld = a.fin.withheld + b.fin.withheld;
+    return r;
+  }
 
   // 기간 수익률(달마다 처음 비중으로 맞춘다고 보고 어림) — from/to 는 'YYYY-MM', from 달 끝 → to 달 끝
   function periodReturn(H, weights, assets, from, to) {
@@ -226,6 +273,6 @@
     return g - 1;
   }
 
-  root.Sim = { periodReturn, loadHistory, backtest, monteCarlo, income, finTax, progTax, norm, yearTable, quantile, rng, proxyRet };
+  root.Sim = { periodReturn, loadHistory, backtest, monteCarlo, income, finTax, personTax, yearTax, progTax, norm, yearTable, quantile, rng, proxyRet };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof window !== 'undefined' ? window : globalThis);

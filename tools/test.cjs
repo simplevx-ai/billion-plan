@@ -2,6 +2,7 @@
 const path = require('path');
 const S = require(path.join(__dirname, '../js/sim.js'));
 const D = require(path.join(__dirname, '../js/data.js'));
+const G = require(path.join(__dirname, '../js/state.js'));
 const H = S.loadHistory(require(path.join(__dirname, '../data/history.json')));
 let bad = 0;
 const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } else console.log('✓', m); };
@@ -63,7 +64,63 @@ ok(t2.comp && near(t2.total, 3e7 * 0.154, 1), '3천만 원·다른 소득 없음
 ok(t3.total > t2.total + 1e6, '다른 소득 1억이면 더 냄: +' + Math.round((t3.total - t2.total) / 1e4) + '만');
 ok(near(S.progTax(5e7), 5e7 * 0.15 - 1.26e6, 1), '누진세 5천만 원 = 624만');
 const inc = S.income(D.PLANS.find((p) => p.k === 'depo').w, D.ASSETS, 1e9);
-ok(near(inc.total, 9e8 * 0.034 + 1e8 * 0.025, 1), '예금만 첫해 이자 3,310만');
+ok(near(inc.total, 9e8 * 0.036 + 1e8 * 0.025, 1), '예금만 첫해 이자 3,490만');
+
+// 6. 12-26 재검토에서 고친 것
+const d1 = S.backtest(H, { deposit: 1 }, D.ASSETS, { drag: 1 });
+ok(near(dep.cagr - d1.cagr, 0.0103, 0.0008), '과거 계산 drag 1 = 연 1%p 쯤 덜 범: ' + ((dep.cagr - d1.cagr) * 100).toFixed(2));
+ok(S.backtest(H, { kospi: 1 }, D.ASSETS, { fromY: 2008 }).mddAt.from === '2007-12', '첫 달부터 내린 해는 고점이 지난해 12월');
+// 비트코인만 담고 같은 해 짝을 보기: 2022년이 뽑히면 나스닥·비트코인이 함께 빠져야 함 → 반반 바구니의 나쁜 해가 두 자산이 함께 빠진 해만큼 나쁨
+const half = S.monteCarlo(H, { ndx: 50, btc: 50 }, D.ASSETS, { years: 1, view: 'hist', targets: null });
+const y22 = 0.5 * H.ann[2022].ndx + 0.5 * H.ann[2022].btc;
+ok(half.real.p10[1] < 1e9 * (1 + y22) * 1.25, '나스닥·비트코인이 같은 해에 함께 빠진 것이 들어감');
+// 넣고 꺼내기: 수익률이 늘 3%·물가 0인 가짜 기록으로 손계산과 견주기
+const flat = { cols: ['dep', 'btc', 'cpi', 'fx'], yearList: [1], years: { 1: Array(12).fill({}) }, ann: { 1: { dep: 0.03, btc: null, cpi: 0 } } };
+const AS = [{ k: 'x', proxy: { dep: 1 } }], run = (o2) => S.monteCarlo(flat, { x: 1 }, AS, Object.assign({ sims: 3, view: 'hist', start: 1e8 }, o2));
+ok(near(run({ years: 10 }).real.p50[10], 1e8 * Math.pow(1.03, 10), 1), '넣고 꺼내지 않으면 복리 그대로');
+const monthly = (v, f, y) => { const m = Math.pow(1.03, 1 / 12); for (let i = 0; i < y * 12; i++) v = v * m + f * Math.sqrt(m); return v; };
+ok(near(run({ years: 10, add: 1e6 }).real.p50[10], monthly(1e8, 1e6, 10), 1e5), '달마다 100만 원 넣기 = 달마다 센 값과 10만 원 안');
+ok(near(run({ years: 10, withdrawMonthly: 5e5 }).real.p50[10], monthly(1e8, -5e5, 10), 1e5), '달마다 50만 원 꺼내기 = 달마다 센 값과 10만 원 안');
+ok(near(run({ years: 10, withdrawMonthly: 5e5, wdStart: 10 }).real.p50[10], 1e8 * Math.pow(1.03, 10), 1), '10년 뒤부터 꺼내면 10년까지는 그대로');
+ok(near(run({ years: 10, withdrawMonthly: 5e5, pension: 9e5 }).real.p50[10], 1e8 * Math.pow(1.03, 10), 1), '연금이 꺼내 쓸 돈보다 많으면 줄지 않음(남는 연금은 안 더함)');
+const br = run({ years: 20, withdrawMonthly: 1e6 });
+ok(br.brokeFirst === 10, '바닥난 해 = 10년째');
+ok(br.success === 0 && br.alive[9] === 1 && br.alive[10] === 0 && br.real.p50[20] === 0, '1억에서 달마다 100만 원이면 10년째 바닥, 그 뒤 0원');
+ok(run({ years: 10, goal: 1.3e8 }).goalP === 1 && run({ years: 10, goal: 1.4e8 }).goalP === 0, '목표 닿을 확률');
+
+// 7. 월세·부부 세금
+const pt = (o2) => S.personTax(o2);
+ok(near(pt({ apt: 1.2e7, other: 5e7 }).aptTax, 6e6 * 0.154, 1), '집 월세 1,200만·다른 소득 5천만 → 92.4만 (200만 공제 없음)');
+ok(near(pt({ apt: 1.2e7, fin: 1.5e7, other: 1e7 }).aptTax, 4e6 * 0.154, 1) && near(pt({ apt: 1.2e7, fin: 3e7, other: 1e7 }).aptTax, 7.2e5 * 1.1, 1), '이자·배당이 2천만 원을 넘으면 집 월세 200만 공제가 없어져 합쳐 내는 쪽(79.2만)이 적음');
+ok(near(pt({ apt: 1.9e7, fin: 1.9e7, other: 1.4e7 }).aptTax, 7.5e6 * 0.154, 1), '2천만 원 안이면 200만 공제');
+ok(pt({ apt: 1.2e7, oneHome: true }).total === 0, '한 채뿐인 집 월세는 0');
+ok(pt({ shop: 1.2e7, other: 5e7 }).shopTax > 6e6 * 0.154 * 1.5, '상가 월세는 다른 소득과 합쳐 더 냄: ' + Math.round(pt({ shop: 1.2e7, other: 5e7 }).shopTax / 1e4) + '만');
+ok(pt({ apt: 2.4e7, other: 5e7 }).aptTax > 1.2e7 * 0.154, '집 월세 2천만 원 넘으면 합쳐 냄');
+ok(near(S.yearTax({ fin: 3e7, other: 0 }).total, S.finTax(3e7, 0).total, 1), '월세 없으면 예전 계산과 같음');
+const sp1 = S.yearTax({ fin: 4e7, other: 1e8 }), sp2 = S.yearTax({ fin: 4e7, other: 1e8, split: true, other2: 0 }), sp3 = S.yearTax({ fin: 5e7, other: 1e8, split: true, other2: 1e8 });
+ok(sp2.total < sp1.total && near(sp2.total, 4e7 * 0.154, 1), '반씩 나누면 각자 2천만 → 15.4%로 끝');
+ok(sp3.comp && sp3.total > 5e7 * 0.154, '배우자도 소득이 있으면 줄어드는 폭이 작음');
+ok(S.finTax(-5, 0).total === 0, '음수를 넣어도 세금 0');
+
+// 8. 내가 넣은 숫자
+const base = G.clean(null, D);
+ok(base.total === 10 && base.wd === 0 && base.plan === 'balance' && base.view === 'base' && base.horizon === 20 && base.mine.length === 1, '처음 값');
+const old = G.clean({ plan: 'custom', total: 12, wd: 300, custom: { kospi: 40, gold: 60 }, futPlan: 'growth', view: 'bad', horizon: 30, drag: 0.5, tab: 'fut', fin: 3000, other: 0, split: false }, D);
+ok(old.plan === 'custom' && old.mine[0].w.gold === 60 && old.total === 12 && old.wd === 300 && old.view === 'bad' && old.horizon === 30 && old.tab === 'fut', '옛 판(0.1.2)에 저장한 값이 그대로 넘어옴');
+const evil = G.clean({ tab: 'x', view: '__proto__', horizon: -5, total: 1e300, wd: 'abc', age: 'NaN', mine: [{ k: 'balance', n: '<img src=x onerror=alert(1)>', w: { kospi: -3, gold: '7', zzz: 9 } }, 5, null], plan: 'none', y: { deposit: 99, zzz: 1 }, t: 'x', startY: 1990, split: 'yes' }, D);
+ok(evil.tab === 'plan' && evil.view === 'base' && evil.horizon === 1 && evil.total === 1000 && evil.wd === 0 && evil.age === null && evil.plan === 'balance' && evil.startY === 2001 && evil.split === false, '깨진 값은 쓸 수 있는 값으로');
+ok(evil.mine.length === 1 && evil.mine[0].k === 'm1' && evil.mine[0].w.gold === 7 && !('kospi' in evil.mine[0].w) && !('zzz' in evil.mine[0].w) && evil.y.deposit === 30 && !('zzz' in evil.y), '바구니·금리도 있는 자산만, 범위 안으로');
+ok(G.clean({ view: 'my' }, D).view === 'base' && G.clean({ view: 'my', t: { kospi: 5 } }, D).view === 'my', '내 예상은 넣은 수익률이 있을 때만');
+ok(JSON.stringify(G.clean(JSON.parse(JSON.stringify(old)), D)) === JSON.stringify(old), '저장했다 다시 읽어도 같음');
+let same = true; D.PLANS.forEach((p) => [10, 9.835, 0.0123, 777.7777].forEach((t) => { if (G.sum(G.amounts(p.w, t)) !== G.manOf(t)) same = false; }));
+ok(same, '금액으로 나눠도 합계가 만 원까지 딱 맞음');
+ok(near(G.sum(G.percents({ cash: 1, gold: 1, btc: 1 })), 100, 1e-9), '셋으로 똑같이 나눠도 합 100%');
+const am = G.amounts({ deposit: 30000, kospi: 20000 }, 5); ok(am.deposit === 30000 && am.kospi === 20000, '3억·2억을 넣으면 그대로 3억·2억');
+const f1 = G.flow(G.clean({ age: 55, add: 100, wd: 400, wdFrom: 60, pen: 120 }, D));
+ok(f1.addYears === 5 && f1.wdStart === 5 && f1.penStart === 10, '55살: 60살까지 넣고, 60살부터 꺼내고, 연금은 65살부터');
+const f2 = G.flow(G.clean({ add: 100, wd: 400, wdFrom: 60 }, D)); ok(f2.wdStart === 0 && f2.addYears === 20 && f2.penStart === 0, '나이를 비우면 지금부터로 봄');
+const f3 = G.flow(G.clean({ age: 60, add: 100, wd: 300 }, D)); ok(f3.addYears === 0 && G.flow(G.clean({ age: 60, add: 100, wd: 300, addTo: 63 }, D)).addYears === 3 && G.flow(G.clean({ age: 60, add: 100 }, D)).addYears === 20, '나이를 넣고 바로 꺼내 쓰면 더 넣기는 0년, 나이를 적으면 그때까지, 안 꺼내면 끝까지');
+const mt = G.myTargets(G.clean({ t: { kospi: 3 } }, D), D); ok(mt.kospi === 0.03 && mt.gold === 0.05, '내 예상: 넣은 줄만 바뀜');
 
 console.log(bad ? '\n틀린 곳 ' + bad + '개' : '\n모두 통과');
 process.exit(bad ? 1 : 0);
