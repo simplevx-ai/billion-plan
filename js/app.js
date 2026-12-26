@@ -1,7 +1,7 @@
 /* 화면 — 계산은 Sim, 숫자·설명은 DATA */
 (function () {
   'use strict';
-  const APP_VERSION = '0.1.1';
+  const APP_VERSION = '0.1.2';
   const D = window.DATA, S = window.Sim;
   const A = {}; D.ASSETS.forEach((a) => { A[a.k] = a; });
   const GCOL = { keep: '#3d5a80', income: '#2ec4b6', grow: '#8e5bd6', real: '#d99a00' };
@@ -351,8 +351,14 @@
   }
 
   $('ver').textContent = 'v' + APP_VERSION;
-  fetch('data/history.json').then((r) => r.json()).then((h) => { H = S.loadHistory(h); showTab(st.tab || 'plan'); })
-    .catch((e) => { document.querySelector('main').insertAdjacentHTML('afterbegin', '<div class="card down">과거 기록을 읽지 못했습니다: ' + esc(e.message) + '</div>'); });
+  // 받는 중(0.4초 넘을 때만)·실패 안내를 맨 위에
+  const note = document.createElement('div'); note.className = 'card'; note.textContent = '과거 기록을 받는 중…';
+  const slow = setTimeout(() => document.querySelector('main').prepend(note), 400);
+  fetch('data/history.json').then((r) => { if (!r.ok) throw new Error('응답 ' + r.status); return r.json(); }).then((h) => { H = S.loadHistory(h); clearTimeout(slow); note.remove(); showTab(st.tab || 'plan'); })
+    .catch((e) => {
+      clearTimeout(slow); document.querySelector('main').prepend(note);
+      note.innerHTML = '<span class="down">과거 기록을 받지 못했습니다(' + esc(e instanceof SyntaxError ? '받은 자료가 깨졌어요' : e.message) + ').</span><button class="btn block" type="button" onclick="location.reload()">다시 불러오기</button>';
+    });
 
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();
