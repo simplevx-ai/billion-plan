@@ -1,7 +1,7 @@
 /* 화면 — 계산은 Sim, 숫자·설명은 DATA, 내가 넣은 숫자는 State */
 (function () {
   'use strict';
-  const APP_VERSION = '0.2.1';
+  const APP_VERSION = '0.2.2';
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   // 새 판으로 바뀌는 순간 인터넷이 끊기면 옛 파일과 새 파일이 섞일 수 있다. 섞인 채로 셈하지 않고 다시 연다
   if ([window.DATA, window.Sim, window.State].some((x) => !x || x.V !== APP_VERSION) || document.documentElement.dataset.v !== APP_VERSION) {

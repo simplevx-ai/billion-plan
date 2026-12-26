@@ -96,6 +96,6 @@
   // 앞으로 수익률: 내가 바꾼 것만 바꾸고 나머지는 '조심스럽게' 값
   function myTargets(s, D) { const o = Object.assign({}, D.VIEWS.base.t); for (const c in s.t) o[c] = s.t[c] / 100; return o; }
 
-  root.State = { V: '0.2.1', TABS, START_YEARS, MAX_MINE, LIM, Y_LIM, T_LIM, W_MAX, num, lim, clean, cleanName, newKey, sum, share, amounts, percents, showPct, toUnit, manOf, yearsTo, flow, myTargets };
+  root.State = { V: '0.2.2', TABS, START_YEARS, MAX_MINE, LIM, Y_LIM, T_LIM, W_MAX, num, lim, clean, cleanName, newKey, sum, share, amounts, percents, showPct, toUnit, manOf, yearsTo, flow, myTargets };
   if (typeof module !== 'undefined') module.exports = root.State;
 })(typeof window !== 'undefined' ? window : globalThis);

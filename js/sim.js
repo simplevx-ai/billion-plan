@@ -278,6 +278,6 @@
     const f = at(from); return f > 0 ? at(to) / f - 1 : null;
   }
 
-  root.Sim = { V: '0.2.1', periodReturn, loadHistory, backtest, monteCarlo, income, finTax, personTax, yearTax, progTax, norm, yearTable, quantile, rng, proxyRet };
+  root.Sim = { V: '0.2.2', periodReturn, loadHistory, backtest, monteCarlo, income, finTax, personTax, yearTax, progTax, norm, yearTable, quantile, rng, proxyRet };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof window !== 'undefined' ? window : globalThis);
